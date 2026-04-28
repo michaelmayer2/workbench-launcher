@@ -2,6 +2,7 @@
 #'
 #' @param rscript Path to Rscript executable (default: "Rscript")
 #' @param job_name Base name for launched jobs (default: "mirai_job")
+#' @param cluster Name of the cluster to use (default: NULL uses first available)
 #' @param resource_profile Named resource profile ("rstudio", "positron", etc.) or NULL for custom
 #' @param cpus Number of CPUs for custom resources (ignored if resource_profile is set)
 #' @param memory Memory in MB for custom resources (ignored if resource_profile is set)
@@ -10,6 +11,7 @@
 workbench_launcher <- function(
   rscript = "Rscript",
   job_name = "mirai_job",
+  cluster = NULL,
   resource_profile = NULL,
   cpus = 1,
   memory = 512
@@ -29,13 +31,27 @@ workbench_launcher <- function(
       )
     )
     stopifnot(envs[["status"]] == 200L)
-    cluster <- secretbase::jsondec(envs[["data"]])[["result"]][["clusters"]][[1L]]
+    clusters <- secretbase::jsondec(envs[["data"]])[["result"]][["clusters"]]
+
+    # Validate and select cluster
+    if (!is.null(cluster)) {
+      cluster_names <- vapply(clusters, `[[`, character(1), "name")
+      if (!cluster %in% cluster_names) {
+        stop(
+          "Cluster '", cluster, "' not found. ",
+          "Available clusters: ", paste(cluster_names, collapse = ", ")
+        )
+      }
+      cluster_obj <- clusters[[which(cluster_names == cluster)]]
+    } else {
+      cluster_obj <- clusters[[1L]]
+    }
 
     # Validate resource profile if specified
     if (!is.null(resource_profile)) {
-      available_profiles <- cluster[["resourceProfiles"]]
+      available_profiles <- cluster_obj[["resourceProfiles"]]
       if (is.null(available_profiles) || length(available_profiles) == 0L) {
-        stop("No resource profiles available in cluster '", cluster[["name"]], "'")
+        stop("No resource profiles available in cluster '", cluster_obj[["name"]], "'")
       }
       profile_names <- vapply(available_profiles, `[[`, character(1), "name")
       if (!resource_profile %in% profile_names) {
@@ -54,8 +70,8 @@ workbench_launcher <- function(
 
     # Build the job spec
     job <- list(
-      cluster = cluster[["name"]],
-      container = list(image = cluster[["defaultImage"]]),
+      cluster = cluster_obj[["name"]],
+      container = list(image = cluster_obj[["defaultImage"]]),
       # Add either profile or custom resources
       if (!is.null(resource_profile)) {
         resourceProfile <- resource_profile

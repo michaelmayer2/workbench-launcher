@@ -6,7 +6,10 @@ daemons(
   n = 2,
   url = host_url(),
   remote = http_config(
-    data = workbench_launcher(resource_profile = "nsl")
+    data = workbench_launcher(
+      resource_profile = "rstudio",
+      cluster = "Kubernetes"
+    )
   )
 )
 
