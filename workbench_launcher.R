@@ -31,6 +31,21 @@ workbench_launcher <- function(
     stopifnot(envs[["status"]] == 200L)
     cluster <- secretbase::jsondec(envs[["data"]])[["result"]][["clusters"]][[1L]]
 
+    # Validate resource profile if specified
+    if (!is.null(resource_profile)) {
+      available_profiles <- cluster[["resourceProfiles"]]
+      if (is.null(available_profiles) || length(available_profiles) == 0L) {
+        stop("No resource profiles available in cluster '", cluster[["name"]], "'")
+      }
+      profile_names <- vapply(available_profiles, `[[`, character(1), "name")
+      if (!resource_profile %in% profile_names) {
+        stop(
+          "Resource profile '", resource_profile, "' not found. ",
+          "Available profiles: ", paste(profile_names, collapse = ", ")
+        )
+      }
+    }
+
     # Propagate library paths - /home is mounted as shared storage across pods
     lp <- sprintf(
       ".libPaths(c(%s))",
